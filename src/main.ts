@@ -835,10 +835,10 @@ function saveActorVariantPreference(): void {
 function shortActorVariantLabel(label: string, locale: UiLocale): string {
   const normalized = label.trim().toLowerCase();
   if (normalized.includes('capy')) {
-    return locale === 'zh' ? '水豚·爪' : 'capy·claw';
+    return locale === 'zh' ? '水豚' : 'capy·claw';
   }
   if (normalized.includes('cat')) {
-    return locale === 'zh' ? '猫咪·爪' : 'cat·claw';
+    return locale === 'zh' ? '猫咪' : 'cat·claw';
   }
   return label
     .replace(/-?claw/ig, '')
