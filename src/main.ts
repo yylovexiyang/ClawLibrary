@@ -2123,8 +2123,8 @@ function applyLocaleToChrome(): void {
   }
   if (hudTitleSub) {
     hudTitleSub.textContent = uiLocale === 'zh'
-      ? '面向 OpenClaw 生成资产与运行流的像素游戏风档案馆。'
-      : "A pixel-game archive for OpenClaw's generated assets and runtime flows.";
+      ? '面向 foodclaw 生成资产与运行流的像素风档案馆。'
+      : "A pixel-style archive for foodclaw's generated assets and runtime flows.";
   }
   if (hudActivityTitle) {
     hudActivityTitle.textContent = uiText('recentActivity', uiLocale);
