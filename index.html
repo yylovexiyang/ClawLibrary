@@ -640,6 +640,10 @@
         color: var(--accent-2);
       }
 
+      .chat-bubble[data-role="assistant"]:not([data-sender="ClawBot"]) .chat-bubble-name {
+        color: rgba(126, 166, 202, 0.92);
+      }
+
       .chat-bubble-time {
         color: rgba(152, 181, 172, 0.62);
         font-family: "VT323", monospace;
@@ -2801,7 +2805,7 @@
         var expandBtn = !isUser
           ? '<button class="chat-bubble-expand" data-idx="' + i + '">' + (isExpanded ? '▲ less' : '▼ more') + '</button>'
           : '';
-        return '<div class="chat-bubble' + (isExpanded ? ' expanded' : '') + '" data-role="' + msg.role + '" data-idx="' + i + '">'
+        return '<div class="chat-bubble' + (isExpanded ? ' expanded' : '') + '" data-role="' + msg.role + '" data-sender="' + esc(msg.senderName) + '" data-idx="' + i + '">'
           + '<div class="chat-bubble-meta">'
           + '<span class="chat-bubble-name">' + esc(msg.senderName) + '</span>'
           + '<span class="chat-bubble-time">' + fmtTime(msg.timestamp) + '</span>'
@@ -3109,27 +3113,28 @@
             + '</div>'
           );
 
-          // Active subagents
+          // Active subagents and discovered agents
           var agents = (snapshot.activeAgents || []).filter(function(a) { return !a.endedAt; });
           agents.forEach(function(agent) {
             var focus = focuses[agent.id] || focuses[agent.label] || {};
-            var status = focus.detail || 'Working...';
+            var agentStatus = agent.status || 'running';
+            var status = focus.detail || (agentStatus === 'idle' ? 'Idle' : 'Working...');
             var runtime = agent.startedAt ? Date.now() - new Date(agent.startedAt).getTime() : 0;
+            var badgeLabel = agentStatus === 'idle' ? 'Idle' : 'Running';
+            var badgeClass = agentStatus === 'idle' ? 'mobile-agent-badge-idle' : '';
 
             cards.push(
               '<div class="mobile-agent-card">'
               + '<div class="mobile-agent-header">'
               + '<span class="mobile-agent-name">🐹 ' + esc(agent.label || agent.id.slice(0, 8)) + '</span>'
-              + '<span class="mobile-agent-badge">Running</span>'
+              + '<span class="mobile-agent-badge ' + badgeClass + '">' + badgeLabel + '</span>'
               + '</div>'
               + '<div class="mobile-agent-status">'
               + '<span class="mobile-agent-status-icon">💭</span>'
               + '<span class="mobile-agent-status-text">' + esc(status) + '</span>'
               + '</div>'
-              + '<div class="mobile-agent-meta">'
-              + '<div class="mobile-agent-meta-item"><span class="mobile-agent-meta-value">' + formatRuntime(runtime) + '</span><span class="mobile-agent-meta-label">Runtime</span></div>'
-              + (agent.model ? '<div class="mobile-agent-meta-item"><span class="mobile-agent-meta-value">' + esc(agent.model.split('/').pop()) + '</span><span class="mobile-agent-meta-label">Model</span></div>' : '')
-              + '</div>'
+              + (runtime > 0 ? '<div class="mobile-agent-meta"><div class="mobile-agent-meta-item"><span class="mobile-agent-meta-value">' + formatRuntime(runtime) + '</span><span class="mobile-agent-meta-label">Runtime</span></div></div>' : '')
+              + (agent.model ? '<div class="mobile-agent-meta"><div class="mobile-agent-meta-item"><span class="mobile-agent-meta-value">' + esc(agent.model.split('/').pop()) + '</span><span class="mobile-agent-meta-label">Model</span></div></div>' : '')
               + '</div>'
             );
           });

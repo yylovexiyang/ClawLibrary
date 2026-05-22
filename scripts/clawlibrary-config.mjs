@@ -91,6 +91,47 @@ function mergeConfig(base, extra) {
   };
 }
 
+function resolveOpenClawHome(env, merged) {
+  // 1. Explicit env/config override
+  const explicit = env.OPENCLAW_HOME || merged.openclaw.home;
+  if (explicit) return explicit;
+
+  // 2. Check if the default homedir-based path has agents/ (real OpenClaw data)
+  const defaultPath = path.join(os.homedir(), '.openclaw');
+  try {
+    const stat = fs.statSync(path.join(defaultPath, 'agents'));
+    if (stat.isDirectory()) return defaultPath;
+  } catch { /* not found */ }
+
+  // 3. On Windows with WSL2, try the WSL home directory via UNC path
+  if (os.platform() === 'win32') {
+    // Infer WSL user from the project's ROOT path (e.g. \\wsl.localhost\Ubuntu-24.04\home\ljc\...)
+    const rootNorm = path.normalize(ROOT).replace(/\\/g, '/');
+    const wslMatch = rootNorm.match(/\/\/wsl\.localhost\/([^/]+)\/home\/([^/]+)/i);
+    if (wslMatch) {
+      const [, distro, wslUser] = wslMatch;
+      const wslOpenclaw = path.join('\\\\wsl.localhost', distro, 'home', wslUser, '.openclaw');
+      try {
+        const stat = fs.statSync(path.join(wslOpenclaw, 'agents'));
+        if (stat.isDirectory()) return wslOpenclaw;
+      } catch { /* not found */ }
+    }
+
+    // Fallback: try common WSL UNC paths with the Windows username
+    const username = os.userInfo().username.toLowerCase();
+    for (const distro of ['Ubuntu-24.04', 'Ubuntu']) {
+      const wslOpenclaw = path.join('\\\\wsl.localhost', distro, 'home', username, '.openclaw');
+      try {
+        const stat = fs.statSync(path.join(wslOpenclaw, 'agents'));
+        if (stat.isDirectory()) return wslOpenclaw;
+      } catch { /* not found */ }
+    }
+  }
+
+  // 4. Fallback to default
+  return defaultPath;
+}
+
 export function loadClawLibraryConfig() {
   const configPath = path.join(ROOT, 'clawlibrary.config.json');
   let fileConfig = {};
@@ -111,7 +152,7 @@ export function loadClawLibraryConfig() {
   };
 
   const merged = mergeConfig(DEFAULT_CONFIG, fileConfig);
-  const openclawHome = env.OPENCLAW_HOME || merged.openclaw.home || path.join(os.homedir(), '.openclaw');
+  const openclawHome = resolveOpenClawHome(env, merged);
   const openclawWorkspace = env.OPENCLAW_WORKSPACE || merged.openclaw.workspace || path.join(openclawHome, 'workspace');
 
   return {

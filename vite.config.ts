@@ -990,8 +990,8 @@ function telemetryMiddleware() {
 
 // ── Live Chat endpoint ──────────────────────────────────────────────────────
 
-const SESSIONS_DIR = path.join(clawlibraryConfig.openclaw.home, 'agents', 'main', 'sessions');
-const CHAT_MAX_MESSAGES = 30;
+const AGENTS_DIR = path.join(clawlibraryConfig.openclaw.home, 'agents');
+const CHAT_MAX_MESSAGES = 60;
 
 interface ChatMessage {
   role: 'user' | 'assistant';
@@ -1070,13 +1070,13 @@ function extractSonioxTranscription(toolResultText: string): string | null {
   return null;
 }
 
-async function readChatMessages(): Promise<ChatMessage[]> {
+async function readChatMessagesForAgent(agentName: string, sessionsDir: string): Promise<ChatMessage[]> {
   let files: string[] = [];
   try {
-    const entries = await fs.readdir(SESSIONS_DIR);
+    const entries = await fs.readdir(sessionsDir);
     files = entries
       .filter((f) => f.endsWith('.jsonl') && !f.includes('.reset') && !f.includes('.deleted'))
-      .map((f) => path.join(SESSIONS_DIR, f));
+      .map((f) => path.join(sessionsDir, f));
   } catch { return []; }
 
   if (files.length === 0) return [];
@@ -1099,6 +1099,8 @@ async function readChatMessages(): Promise<ChatMessage[]> {
     try { entries.push(JSON.parse(line) as Entry); } catch { /* skip */ }
   }
 
+  const isMain = agentName === 'main';
+  const displayName = isMain ? 'ClawBot' : agentName.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   const messages: ChatMessage[] = [];
 
   for (let i = 0; i < entries.length; i++) {
@@ -1176,12 +1178,45 @@ async function readChatMessages(): Promise<ChatMessage[]> {
     } else {
       const text = rawText.trim();
       if (!text) continue;
-      messages.push({ role: 'assistant', text, senderName: 'ClawBot', timestamp: obj.timestamp ?? '' });
+      messages.push({ role: 'assistant', text, senderName: displayName, timestamp: obj.timestamp ?? '' });
     }
   }
 
+  return messages;
+}
+
+async function readChatMessages(): Promise<ChatMessage[]> {
+  // Scan all agent directories, not just main
+  let agentDirs: string[] = [];
+  try {
+    const entries = await fs.readdir(AGENTS_DIR);
+    const dirChecks = await Promise.all(
+      entries.map(async (e) => {
+        try {
+          const stat = await fs.stat(path.join(AGENTS_DIR, e));
+          return stat.isDirectory() ? e : null;
+        } catch { return null; }
+      })
+    );
+    agentDirs = dirChecks.filter((e): e is string => e !== null);
+  } catch { return []; }
+
+  // Read messages from each agent in parallel
+  const allMessagesArrays = await Promise.all(
+    agentDirs.map(async (agentName) => {
+      const sessionsDir = path.join(AGENTS_DIR, agentName, 'sessions');
+      try {
+        return await readChatMessagesForAgent(agentName, sessionsDir);
+      } catch { return [] as ChatMessage[]; }
+    })
+  );
+
+  // Merge and sort by timestamp
+  const allMessages = allMessagesArrays.flat();
+  allMessages.sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''));
+
   // Return last N messages
-  return messages.slice(-CHAT_MAX_MESSAGES);
+  return allMessages.slice(-CHAT_MAX_MESSAGES);
 }
 
 export default defineConfig(async ({ command }) => {

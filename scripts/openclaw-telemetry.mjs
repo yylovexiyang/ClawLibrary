@@ -1715,15 +1715,41 @@ async function buildLiveResources({ itemResourceIds = null, includeExcerpt = tru
     path.join(OPENCLAW_ROOT, 'logs', 'gateway.err.log')
   ]);
 
-  const agentDirs = (await safeReadDir(path.join(OPENCLAW_ROOT, 'agents'))).filter((entry) => entry.isDirectory()).length;
+  const agentDirEntries = (await safeReadDir(path.join(OPENCLAW_ROOT, 'agents'))).filter((entry) => entry.isDirectory());
+  const agentDirs = agentDirEntries.length;
   const subagentRuns = await safeJsonRead(path.join(OPENCLAW_ROOT, 'subagents', 'runs.json'), { runs: {} });
   const agentRunCount = subagentRuns && typeof subagentRuns.runs === 'object' ? Object.keys(subagentRuns.runs).length : 0;
-  const activeAgents = subagentRuns && typeof subagentRuns.runs === 'object'
+
+  // Collect active subagents from runs.json (still running, no endedAt/outcome)
+  const activeSubagents = subagentRuns && typeof subagentRuns.runs === 'object'
     ? Object.entries(subagentRuns.runs)
         .filter(([, run]) => run && !run.endedAt && !run.outcome)
         .slice(0, 6)
         .map(([id, run]) => ({ id, label: run.label ?? run.task?.slice(0, 40) ?? id, status: 'running' }))
     : [];
+
+  // Also discover agents from ~/.openclaw/agents/ directory (each subdirectory = an agent)
+  // Skip 'main' since it's the primary actor already shown; include others as secondary actors
+  const discoveredAgents = [];
+  for (const entry of agentDirEntries) {
+    if (entry.name === 'main') continue;
+    const sessionsIndexPath = path.join(OPENCLAW_ROOT, 'agents', entry.name, 'sessions', 'sessions.json');
+    const sessions = await safeJsonRead(sessionsIndexPath, {});
+    const sessionKeys = Object.keys(sessions || {});
+    if (sessionKeys.length === 0) continue;
+    // Check if any session was recently active (within ACTIVE_WINDOW_MS)
+    const hasActiveSession = sessionKeys.some((key) => {
+      const s = sessions[key];
+      return s && s.updatedAt && (now - s.updatedAt < ACTIVE_WINDOW_MS);
+    });
+    discoveredAgents.push({
+      id: entry.name,
+      label: entry.name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+      status: hasActiveSession ? 'running' : 'idle'
+    });
+  }
+
+  const activeAgents = [...activeSubagents, ...discoveredAgents].slice(0, 6);
   const mainSessionIndexPath = path.join(OPENCLAW_ROOT, 'agents', 'main', 'sessions', 'sessions.json');
   const codexSessionIndexPath = path.join(OPENCLAW_ROOT, 'agents', 'codex', 'sessions', 'sessions.json');
   const mainSessions = await safeJsonRead(mainSessionIndexPath, {});
