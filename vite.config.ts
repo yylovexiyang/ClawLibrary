@@ -1070,37 +1070,20 @@ function extractSonioxTranscription(toolResultText: string): string | null {
   return null;
 }
 
-async function readChatMessagesForAgent(agentName: string, sessionsDir: string): Promise<ChatMessage[]> {
-  let files: string[] = [];
-  try {
-    const entries = await fs.readdir(sessionsDir);
-    files = entries
-      .filter((f) => f.endsWith('.jsonl') && !f.includes('.reset') && !f.includes('.deleted'))
-      .map((f) => path.join(sessionsDir, f));
-  } catch { return []; }
+type Entry = {
+  timestamp?: string;
+  message?: { role?: string; content?: unknown; toolCallId?: string };
+};
 
-  if (files.length === 0) return [];
-
-  // Find most recently modified session file
-  const stats = await Promise.all(files.map(async (f) => ({ f, mtime: (await fs.stat(f)).mtimeMs })));
-  stats.sort((a, b) => b.mtime - a.mtime);
-  const activeFile = stats[0].f;
-
-  const raw = await fs.readFile(activeFile, 'utf8');
-  const lines = raw.split('\n').filter(Boolean);
-
-  // Parse all entries first so we can look ahead for transcriptions
-  type Entry = {
-    timestamp?: string;
-    message?: { role?: string; content?: unknown; toolCallId?: string };
-  };
+function parseEntriesFromLines(lines: string[]): Entry[] {
   const entries: Entry[] = [];
   for (const line of lines) {
     try { entries.push(JSON.parse(line) as Entry); } catch { /* skip */ }
   }
+  return entries;
+}
 
-  const isMain = agentName === 'main';
-  const displayName = isMain ? 'ClawBot' : agentName.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+function extractMessagesFromEntries(entries: Entry[], displayName: string): ChatMessage[] {
   const messages: ChatMessage[] = [];
 
   for (let i = 0; i < entries.length; i++) {
@@ -1131,7 +1114,6 @@ async function readChatMessagesForAgent(agentName: string, sessionsDir: string):
         for (let j = i + 1; j < Math.min(i + 25, entries.length); j++) {
           const nextMsg = entries[j].message;
           if (!nextMsg) continue;
-          // Stop if we hit another user message
           if (nextMsg.role === 'user') break;
 
           if (nextMsg.role === 'toolResult') {
@@ -1146,14 +1128,11 @@ async function readChatMessagesForAgent(agentName: string, sessionsDir: string):
             }
 
             for (const t of toolTexts) {
-              // Strategy 1: structured Soniox JSON with "text" + "tokens"/"id"
               const structured = extractSonioxTranscription(t);
               if (structured) {
                 text = text.replace('[audio]', `🎙 "${structured}"`);
                 break;
               }
-              // Strategy 2: plain text toolResult that looks like a transcription
-              // (non-empty, no shell output markers, reasonable length, not a path/error)
               const trimmed = t.trim();
               if (
                 trimmed.length > 10 &&
@@ -1163,7 +1142,7 @@ async function readChatMessagesForAgent(agentName: string, sessionsDir: string):
                 !trimmed.includes('FILE_ID') &&
                 !trimmed.includes('TX_ID') &&
                 !trimmed.includes('Successfully') &&
-                !trimmed.includes('\n') // single line = likely transcription
+                !trimmed.includes('\n')
               ) {
                 text = text.replace('[audio]', `🎙 "${trimmed}"`);
                 break;
@@ -1183,6 +1162,42 @@ async function readChatMessagesForAgent(agentName: string, sessionsDir: string):
   }
 
   return messages;
+}
+
+async function readChatMessagesForAgent(agentName: string, sessionsDir: string): Promise<ChatMessage[]> {
+  let files: string[] = [];
+  try {
+    const entries = await fs.readdir(sessionsDir);
+    files = entries
+      .filter((f) => f.endsWith('.jsonl') && !f.includes('.reset') && !f.includes('.deleted'))
+      .map((f) => path.join(sessionsDir, f));
+  } catch { return []; }
+
+  if (files.length === 0) return [];
+
+  // Read up to 3 most recently modified session files to capture recent conversations
+  const stats = await Promise.all(files.map(async (f) => ({ f, mtime: (await fs.stat(f)).mtimeMs })));
+  stats.sort((a, b) => b.mtime - a.mtime);
+  const activeFiles = stats.slice(0, 3).map((s) => s.f);
+
+  const isMain = agentName === 'main';
+  const displayName = isMain ? 'ClawBot' : agentName.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+  const allMessages: ChatMessage[] = [];
+  for (const activeFile of activeFiles) {
+    try {
+      const raw = await fs.readFile(activeFile, 'utf8');
+      const lines = raw.split('\n').filter(Boolean);
+      const entries = parseEntriesFromLines(lines);
+      const msgs = extractMessagesFromEntries(entries, displayName);
+      allMessages.push(...msgs);
+    } catch { /* skip unreadable file */ }
+  }
+
+  // Sort by timestamp and deduplicate
+  allMessages.sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''));
+
+  return allMessages;
 }
 
 async function readChatMessages(): Promise<ChatMessage[]> {
