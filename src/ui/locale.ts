@@ -2,9 +2,9 @@ export type UiLocale = 'en' | 'zh';
 
 export const RESOURCE_LABELS: Record<string, Record<UiLocale, string>> = {
   document: { en: 'Documents Archive', zh: '文档归档' },
-  images: { en: 'Image Atelier', zh: '图像工坊' },
+  images: { en: 'Image Atelier', zh: '图像' },
   memory: { en: 'Memory Vault', zh: '记忆库' },
-  skills: { en: 'Skill Forge', zh: '技能锻炉' },
+  skills: { en: 'Skill Forge', zh: '技能列表' },
   gateway: { en: 'Interface Gateway', zh: '接口网关' },
   log: { en: 'Log Deck', zh: '日志台' },
   mcp: { en: 'Code Lab', zh: '代码实验室' },
@@ -16,7 +16,7 @@ export const RESOURCE_LABELS: Record<string, Record<UiLocale, string>> = {
 };
 
 export const UI_TEXT = {
-  title: { en: 'ClawLibrary', zh: '龙虾图书馆' },
+  title: { en: 'ClawLibrary', zh: 'foodclaw图书馆' },
   recentActivity: { en: 'Recent Activity', zh: '最近活动' },
   noActivity: { en: 'No recent activity yet.', zh: '暂时还没有最近活动。' },
   archiveLive: { en: 'ARCHIVE LIVE', zh: '实时归档' },

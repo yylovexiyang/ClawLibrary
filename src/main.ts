@@ -835,10 +835,10 @@ function saveActorVariantPreference(): void {
 function shortActorVariantLabel(label: string, locale: UiLocale): string {
   const normalized = label.trim().toLowerCase();
   if (normalized.includes('capy')) {
-    return locale === 'zh' ? '水豚·爪' : 'capy·claw';
+    return locale === 'zh' ? '水豚' : 'capy·claw';
   }
   if (normalized.includes('cat')) {
-    return locale === 'zh' ? '猫咪·爪' : 'cat·claw';
+    return locale === 'zh' ? '猫咪' : 'cat·claw';
   }
   return label
     .replace(/-?claw/ig, '')
@@ -2123,8 +2123,8 @@ function applyLocaleToChrome(): void {
   }
   if (hudTitleSub) {
     hudTitleSub.textContent = uiLocale === 'zh'
-      ? '面向 OpenClaw 生成资产与运行流的像素游戏风档案馆。'
-      : "A pixel-game archive for OpenClaw's generated assets and runtime flows.";
+      ? '面向 foodclaw 生成资产与运行流的像素风档案馆。'
+      : "A pixel-style archive for foodclaw's generated assets and runtime flows.";
   }
   if (hudActivityTitle) {
     hudActivityTitle.textContent = uiText('recentActivity', uiLocale);
